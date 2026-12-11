@@ -367,17 +367,17 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         });
         if (error) throw error;
 
+        if (data.session) {
+          const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' });
+          if (signOutError) throw signOutError;
+        }
+
         setActiveTab('login');
         setRegisterStep('details');
         setOtp('');
         setValues((prev) => ({ ...prev, email: registrationEmail, password: '' }));
         setRegistrationEmail('');
         setConfirmPassword('');
-        if (data.session && data.user) {
-          playAuthSound();
-          onAuthenticated(data.user);
-          return;
-        }
         showSuccessMessage('Email verified. You can now log in.');
         return;
       }
@@ -792,7 +792,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             disabled={isLoading}
             className="auth-primary mt-4 w-full disabled:cursor-wait disabled:opacity-60"
           >
-            {isLoading ? 'Verifying...' : 'Verify & Continue'}
+            {isLoading ? 'Verifying...' : 'Verify email'}
           </button>
           <div className="mt-4 flex items-center justify-between text-xs">
             <button type="button" disabled={isLoading} onClick={() => setRegisterStep('details')} className="text-[#4f6b2b] hover:underline">
