@@ -19,6 +19,12 @@ const isValidGmailAddress = (email: string) => {
 
 const isValidPasswordLength = (password: string) =>
   password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH;
+const isInvalidCredentialsError = (error: unknown) =>
+  (typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && error.code === 'invalid_credentials')
+  || (error instanceof Error && error.message === 'Invalid login credentials');
 
 let authAudioContext: AudioContext | null = null;
 
@@ -112,10 +118,13 @@ interface LoginFormProps {
 export default function LoginForm({ onAuthenticated }: LoginFormProps) {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const [values, setValues] = useState({ username: '', email: '', password: '' });
+  const [values, setValues] = useState({ email: '', password: '' });
+  const [profileValues, setProfileValues] = useState({
+    firstName: '',
+    lastName: '',
+  });
   const [registrationEmail, setRegistrationEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
-  const [registrationField, setRegistrationField] = useState<'username' | 'email'>('username');
   const [showPassword, setShowPassword] = useState(false);
   const [activeTab, setActiveTab] = useState<'login' | 'register'>('login');
   const [registerStep, setRegisterStep] = useState<'details' | 'otp'>('details');
@@ -142,9 +151,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     emailLength: forgotStep !== null
       ? resetEmail.length
       : activeTab === 'register'
-        ? registrationField === 'username'
-          ? values.username.length
-          : registrationEmail.length
+        ? registrationEmail.length
         : values.email.length,
     showPassword: confirmPasswordFocused ? showConfirmPassword : showPassword,
   });
@@ -207,14 +214,14 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     setForgotStep(null);
     setOtp('');
     setConfirmPassword('');
-    setValues({ username: '', email: '', password: '' });
+    setValues({ email: '', password: '' });
+    setProfileValues({ firstName: '', lastName: '' });
     setRegistrationEmail('');
     setResetEmail('');
     setShowPassword(false);
     setShowConfirmPassword(false);
     setConfirmPasswordFocused(false);
     setCurrentFocus('EMAIL');
-    setRegistrationField('username');
     setAuthMessage(null);
   };
 
@@ -305,17 +312,19 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
 
       if (activeTab === 'register') {
         if (registerStep === 'details') {
-          if (!values.username.trim() || !registrationEmail.trim() || !values.password || !confirmPassword) {
+          if (
+            !profileValues.firstName.trim()
+            || !profileValues.lastName.trim()
+            || !registrationEmail.trim()
+            || !values.password
+            || !confirmPassword
+          ) {
             setAuthMessage({ type: 'error', text: 'Please complete all sign-up fields.' });
             return;
           }
           if (!isValidGmailAddress(registrationEmail)) {
             setAuthMessage({ type: 'error', text: 'Please use your Gmail address.' });
             emailRef.current?.focus();
-            return;
-          }
-          if (!/^[a-zA-Z]{1,12}$/.test(values.username.trim())) {
-            setAuthMessage({ type: 'error', text: 'Username must contain only letters and be no longer than 12 characters.' });
             return;
           }
           if (!isValidPasswordLength(values.password)) {
@@ -333,7 +342,11 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             email: registrationEmail.trim(),
             password: values.password,
             options: {
-              data: { username: values.username.trim() },
+              data: {
+                first_name: profileValues.firstName.trim(),
+                last_name: profileValues.lastName.trim(),
+                full_name: `${profileValues.firstName.trim()} ${profileValues.lastName.trim()}`,
+              },
             },
           });
           if (error) throw error;
@@ -391,12 +404,6 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         emailRef.current?.focus();
         return;
       }
-      if (!isValidPasswordLength(values.password)) {
-        setAuthMessage({ type: 'error', text: 'Password must be 8–12 characters long.' });
-        passwordRef.current?.focus();
-        return;
-      }
-
       setIsLoading(true);
       setRememberMePreference(rememberMe);
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -410,7 +417,11 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     } catch (error) {
       setAuthMessage({
         type: 'error',
-        text: error instanceof Error ? error.message : 'Authentication failed. Please try again.',
+        text: isInvalidCredentialsError(error)
+          ? 'Wrong email or password. Please try again.'
+          : error instanceof Error
+            ? error.message
+            : 'Authentication failed. Please try again.',
       });
     } finally {
       setIsLoading(false);
@@ -660,25 +671,38 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       ) : activeTab === 'register' && registerStep === 'details' ? (
         <div className="mt-5 space-y-4">
           <div>
-            <label htmlFor="register-username" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
-              Username
+            <label htmlFor="register-first-name" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
+              First name
             </label>
             <Input
-              id="register-username"
-              placeholder="Enter your username"
-              name="username"
+              id="register-first-name"
+              placeholder="Enter your first name"
               type="text"
-              maxLength={12}
-              onFocus={() => {
-                setRegistrationField('username');
-                setCurrentFocus('EMAIL');
-              }}
-              autoComplete="username"
-              value={values.username}
-              onChange={(e) => {
-                const username = e.target.value.replace(/[^a-zA-Z]/g, '').slice(0, 12);
-                setValues((prev) => ({ ...prev, username }));
-              }}
+              maxLength={25}
+              autoComplete="given-name"
+              value={profileValues.firstName}
+              onChange={(e) => setProfileValues((prev) => ({
+                ...prev,
+                firstName: e.target.value.replace(/\p{N}/gu, ''),
+              }))}
+              className="auth-field"
+            />
+          </div>
+          <div>
+            <label htmlFor="register-last-name" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
+              Last name
+            </label>
+            <Input
+              id="register-last-name"
+              placeholder="Enter your last name"
+              type="text"
+              maxLength={25}
+              autoComplete="family-name"
+              value={profileValues.lastName}
+              onChange={(e) => setProfileValues((prev) => ({
+                ...prev,
+                lastName: e.target.value.replace(/\p{N}/gu, ''),
+              }))}
               className="auth-field"
             />
           </div>
@@ -694,7 +718,6 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               maxLength={MAX_GMAIL_LENGTH}
               ref={emailRef}
               onFocus={() => {
-                setRegistrationField('email');
                 setCurrentFocus('EMAIL');
               }}
               autoComplete="email"
@@ -974,7 +997,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 <section>
                   <h3 className="mb-1 font-semibold text-[#303139]">Account information</h3>
                   <p>
-                    Email and password values are sent to Supabase Auth to authenticate or create your account. The username is saved as account metadata.
+                    Email and password are handled by Supabase Auth. Your first and last names are saved to your profile.
                   </p>
                 </section>
                 <section>
