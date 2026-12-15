@@ -25,6 +25,12 @@ const isInvalidCredentialsError = (error: unknown) =>
     && 'code' in error
     && error.code === 'invalid_credentials')
   || (error instanceof Error && error.message === 'Invalid login credentials');
+const isInvalidOtpError = (error: unknown) =>
+  typeof error === 'object'
+  && error !== null
+  && 'message' in error
+  && typeof error.message === 'string'
+  && /token has expired or is invalid/i.test(error.message);
 
 let authAudioContext: AudioContext | null = null;
 
@@ -123,6 +129,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     firstName: '',
     lastName: '',
   });
+  const [activeRegisterField, setActiveRegisterField] = useState<'firstName' | 'lastName' | 'email'>('firstName');
   const [registrationEmail, setRegistrationEmail] = useState('');
   const [resetEmail, setResetEmail] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -148,11 +155,15 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     watchBearImages,
     hideBearImages,
     peakBearImages,
-    emailLength: forgotStep !== null
+    textLength: forgotStep !== null
       ? resetEmail.length
       : activeTab === 'register'
-        ? registrationEmail.length
-        : values.email.length,
+        ? activeRegisterField === 'firstName'
+          ? profileValues.firstName.length
+          : activeRegisterField === 'lastName'
+            ? profileValues.lastName.length
+            : registrationEmail.length
+      : values.email.length,
     showPassword: confirmPasswordFocused ? showConfirmPassword : showPassword,
   });
   const showSuccessMessage = (text: string) => {
@@ -216,6 +227,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     setConfirmPassword('');
     setValues({ email: '', password: '' });
     setProfileValues({ firstName: '', lastName: '' });
+    setActiveRegisterField('firstName');
     setRegistrationEmail('');
     setResetEmail('');
     setShowPassword(false);
@@ -245,7 +257,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           return;
         }
         if (!isValidGmailAddress(resetEmail)) {
-          setAuthMessage({ type: 'error', text: 'Please use your Gmail address.' });
+          setAuthMessage({ type: 'error', text: 'Please enter a valid Email address.' });
           emailRef.current?.focus();
           return;
         }
@@ -323,7 +335,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             return;
           }
           if (!isValidGmailAddress(registrationEmail)) {
-            setAuthMessage({ type: 'error', text: 'Please use your Gmail address.' });
+            setAuthMessage({ type: 'error', text: 'Please enter a valid Email address.' });
             emailRef.current?.focus();
             return;
           }
@@ -400,7 +412,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         return;
       }
       if (!isValidGmailAddress(values.email)) {
-        setAuthMessage({ type: 'error', text: 'Please use your Gmail address.' });
+        setAuthMessage({ type: 'error', text: 'Please enter a valid Email address.' });
         emailRef.current?.focus();
         return;
       }
@@ -415,13 +427,17 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       showSuccessMessage('Logged in successfully.');
       onAuthenticated(data.user);
     } catch (error) {
+      const isOtpVerification = forgotStep === 'otp'
+        || (activeTab === 'register' && registerStep === 'otp');
       setAuthMessage({
         type: 'error',
-        text: isInvalidCredentialsError(error)
-          ? 'Wrong email or password. Please try again.'
-          : error instanceof Error
-            ? error.message
-            : 'Authentication failed. Please try again.',
+        text: isOtpVerification && isInvalidOtpError(error)
+          ? 'That code is incorrect or expired. Check your email for the latest code and try again.'
+          : isInvalidCredentialsError(error)
+            ? 'Wrong email or password. Please try again.'
+            : error instanceof Error
+              ? error.message
+              : 'Authentication failed. Please try again.',
       });
     } finally {
       setIsLoading(false);
@@ -459,16 +475,16 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       className="auth-card"
       onSubmit={handleSubmit}
     >
-      <div className="flex flex-col items-center">
-        <div className="mb-3 flex h-[136px] w-[136px] items-center justify-center overflow-hidden rounded-full bg-[#cce08b]">
+      <div className="flex shrink-0 flex-col items-center">
+        <div className="auth-bear mb-2 flex h-[104px] w-[104px] items-center justify-center overflow-hidden rounded-full bg-[#cce08b]">
           {currentBearImage && (
             <BearAvatar
               currentImage={currentBearImage}
-              size={136}
+              size={104}
             />
           )}
         </div>
-        <h1 className="text-2xl font-bold tracking-[-0.03em] text-[#292831]">
+        <h1 className="text-xl font-bold tracking-[-0.03em] text-[#292831]">
           {forgotStep !== null
             ? 'Reset Password'
             : activeTab === 'login'
@@ -478,7 +494,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       </div>
 
       {forgotStep === null ? (
-      <div className="relative mt-5 grid h-10 grid-cols-2 rounded-full bg-[#f1f2f4] p-[3px]" role="tablist" aria-label="Account options">
+      <div className="auth-tabs relative mt-3 grid h-9 shrink-0 grid-cols-2 rounded-full bg-[#f1f2f4] p-[3px]" role="tablist" aria-label="Account options">
         <span
           aria-hidden="true"
           className={`absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-full bg-[#cce08b] shadow-[0_1px_3px_rgba(65,75,45,0.12)] transition-transform duration-300 ease-in-out motion-reduce:transition-none ${
@@ -515,13 +531,13 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         </button>
       </div>
       ) : (
-        <div className="mt-5 h-10" aria-hidden="true" />
+        <div className="auth-tabs mt-4 h-9 shrink-0" aria-hidden="true" />
       )}
 
       {authMessage && (
         <p
           role={authMessage.type === 'error' ? 'alert' : 'status'}
-          className={`mt-4 rounded-md px-3 py-2 text-sm leading-5 ${
+          className={`auth-notice mt-3 rounded-md px-3 py-1.5 text-sm leading-5 ${
             authMessage.type === 'error'
               ? 'bg-[#fff1f0] text-[#a12a22]'
               : 'bg-[#f1f7e7] text-[#526b2d]'
@@ -539,12 +555,12 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               ? `register-${registerStep}`
               : 'login'
         }
-        className="auth-panel-enter"
+        className="auth-panel-enter min-h-0 flex-1"
       >
       {forgotStep === 'email' ? (
-        <div className="mt-5">
+        <div className="mt-3">
           <label htmlFor="forgot-email" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
-          Gmail address
+          Email address
           </label>
           <Input
             id="forgot-email"
@@ -571,7 +587,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           </button>
         </div>
       ) : forgotStep === 'otp' ? (
-        <div className="mt-5">
+        <div className="mt-3">
           <div className="mb-4 rounded-md border border-[#e7edda] bg-[#f7faef] px-3 py-3 text-sm leading-5 text-[#68636f]">
             Enter the 6-digit recovery code if you receive one at{' '}
             <span className="font-semibold text-[#526b2d]">{resetEmail}</span>.
@@ -599,7 +615,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           </button>
         </div>
       ) : forgotStep === 'reset' ? (
-        <div className="mt-5 space-y-4">
+        <div className="mt-3 space-y-3">
           <div>
             <label htmlFor="reset-password" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
               New password
@@ -669,7 +685,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           </button>
         </div>
       ) : activeTab === 'register' && registerStep === 'details' ? (
-        <div className="mt-5 space-y-4">
+        <div className="mt-2 space-y-2">
           <div>
             <label htmlFor="register-first-name" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
               First name
@@ -681,6 +697,10 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               maxLength={25}
               autoComplete="given-name"
               value={profileValues.firstName}
+              onFocus={() => {
+                setActiveRegisterField('firstName');
+                setCurrentFocus('EMAIL');
+              }}
               onChange={(e) => setProfileValues((prev) => ({
                 ...prev,
                 firstName: e.target.value.replace(/\p{N}/gu, ''),
@@ -699,6 +719,10 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               maxLength={25}
               autoComplete="family-name"
               value={profileValues.lastName}
+              onFocus={() => {
+                setActiveRegisterField('lastName');
+                setCurrentFocus('EMAIL');
+              }}
               onChange={(e) => setProfileValues((prev) => ({
                 ...prev,
                 lastName: e.target.value.replace(/\p{N}/gu, ''),
@@ -708,7 +732,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           </div>
           <div>
             <label htmlFor="register-email" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
-              Gmail address
+              Email address
             </label>
             <Input
               id="register-email"
@@ -718,6 +742,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               maxLength={MAX_GMAIL_LENGTH}
               ref={emailRef}
               onFocus={() => {
+                setActiveRegisterField('email');
                 setCurrentFocus('EMAIL');
               }}
               autoComplete="email"
@@ -787,11 +812,30 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             </div>
           </div>
           <button type="submit" disabled={isLoading} className="auth-primary w-full disabled:cursor-wait disabled:opacity-60">
-            {isLoading ? 'Creating account...' : 'Create account'}
+            {isLoading ? 'Creating account...' : 'Create Account'}
           </button>
+          <p className="mt-2 text-center text-[11px] leading-4 text-[#666a62]">
+            By creating an account, you agree to our{' '}
+            <button
+              type="button"
+              onClick={() => setLegalDocument('terms')}
+              className="font-medium text-[#526b2d] underline underline-offset-2"
+            >
+              Terms of Service
+            </button>
+            {' '}and{' '}
+            <button
+              type="button"
+              onClick={() => setLegalDocument('privacy')}
+              className="font-medium text-[#526b2d] underline underline-offset-2"
+            >
+              Privacy Policy
+            </button>
+            .
+          </p>
         </div>
       ) : activeTab === 'register' ? (
-        <div className="mt-5">
+        <div className="mt-3">
           <div className="mb-4 rounded-md border border-[#e7edda] bg-[#f7faef] px-3 py-3 text-sm leading-5 text-[#68636f]">
             Verification code for <span className="font-semibold text-[#526b2d]">{registrationEmail}</span>
           </div>
@@ -824,10 +868,10 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           </div>
         </div>
       ) : (
-        <div className="mt-5 space-y-4">
+        <div className="mt-3 space-y-3">
           <div>
             <label htmlFor="email" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
-              Gmail address
+              Email address
             </label>
             <Input
               id="email"
@@ -909,28 +953,6 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         </div>
       )}
 
-      {activeTab === 'login' && forgotStep === null && (
-        <p className="mt-5 text-center text-[10px] leading-4 text-[#66666d] sm:text-[11px]">
-          <span className="block sm:inline">By continuing, you agree to our</span>{' '}
-          <span>
-            <button
-              type="button"
-              onClick={() => setLegalDocument('terms')}
-              className="font-medium text-[#526b2d] underline underline-offset-2"
-            >
-              Terms of Service
-            </button>
-            {' '}and{' '}
-            <button
-              type="button"
-              onClick={() => setLegalDocument('privacy')}
-              className="font-medium text-[#526b2d] underline underline-offset-2"
-            >
-              Privacy Policy
-            </button>
-          </span>
-        </p>
-      )}
       </div>
 
       {legalDocument && (

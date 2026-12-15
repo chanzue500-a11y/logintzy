@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { useBearImages } from '../hooks/useBearImages';
+import { useBearAnimation } from '../hooks/useBearAnimation';
 import { createProfile, getProfile, updateProfile, type Profile } from '../lib/profiles';
 import { getSupabaseClient } from '../lib/supabase';
+import BearAvatar from './BearAvatar';
 import Input from './Input';
 
 interface AccountPageProps {
@@ -18,6 +20,7 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
   const [lastName, setLastName] = useState(
     typeof user.user_metadata.last_name === 'string' ? user.user_metadata.last_name : '',
   );
+  const [activeNameField, setActiveNameField] = useState<'firstName' | 'lastName'>('firstName');
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);
   const [isCreatingProfile, setIsCreatingProfile] = useState(false);
   const [isEditingProfile, setIsEditingProfile] = useState(false);
@@ -25,7 +28,14 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
   const [profileError, setProfileError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
-  const { watchBearImages } = useBearImages();
+  const { watchBearImages, hideBearImages, peakBearImages } = useBearImages();
+  const { currentBearImage } = useBearAnimation({
+    watchBearImages,
+    hideBearImages,
+    peakBearImages,
+    textLength: activeNameField === 'firstName' ? firstName.length : lastName.length,
+    showPassword: false,
+  });
 
   useEffect(() => {
     let isActive = true;
@@ -130,8 +140,8 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
           <div className="flex items-center gap-3">
             <div className="grid h-10 w-10 place-items-center overflow-hidden rounded-full bg-[#cce08b]">
-              {watchBearImages[0] ? (
-                <img src={watchBearImages[0]} alt="" className="h-full w-full object-contain" />
+              {currentBearImage ? (
+                <BearAvatar currentImage={currentBearImage} size={40} />
               ) : (
                 <span aria-hidden="true" className="font-bold text-[#526b2d]">
                   {displayName.charAt(0)}
@@ -211,6 +221,7 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
                     maxLength={25}
                     required
                     value={firstName}
+                    onFocus={() => setActiveNameField('firstName')}
                     onChange={(event) => setFirstName(event.target.value.replace(/\p{N}/gu, ''))}
                     className="auth-field"
                   />
@@ -226,6 +237,7 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
                     maxLength={25}
                     required
                     value={lastName}
+                    onFocus={() => setActiveNameField('lastName')}
                     onChange={(event) => setLastName(event.target.value.replace(/\p{N}/gu, ''))}
                     className="auth-field"
                   />
@@ -246,8 +258,8 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
               <>
                 <div className="mt-5 flex items-center gap-4">
                   <div className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full bg-[#cce08b] sm:h-[72px] sm:w-[72px]">
-                    {watchBearImages[0] ? (
-                      <img src={watchBearImages[0]} alt="" className="h-full w-full object-contain" />
+                    {currentBearImage ? (
+                      <BearAvatar currentImage={currentBearImage} size={64} />
                     ) : (
                       <span aria-hidden="true" className="text-2xl font-bold text-[#526b2d]">
                         {displayName.charAt(0)}
