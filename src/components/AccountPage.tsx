@@ -29,11 +29,16 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const { watchBearImages, hideBearImages, peakBearImages } = useBearImages();
+  const isEditingName = isCreatingProfile || isEditingProfile;
   const { currentBearImage } = useBearAnimation({
     watchBearImages,
     hideBearImages,
     peakBearImages,
-    textLength: activeNameField === 'firstName' ? firstName.length : lastName.length,
+    textLength: isEditingName
+      ? activeNameField === 'firstName' ? firstName.length : lastName.length
+      : 0,
+    watchImageOffset: isEditingName && activeNameField === 'lastName' ? 12 : 0,
+    watchProgressLength: 25,
     showPassword: false,
   });
 
@@ -158,7 +163,12 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
             disabled={isLoggingOut}
             className="inline-flex h-10 items-center justify-center rounded-lg border border-[#d9dce0] bg-white px-4 text-sm font-semibold text-[#4f6b2b] transition hover:border-[#afc28a] hover:bg-[#fbfdf7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#829d43] disabled:cursor-wait disabled:opacity-60"
           >
-            {isLoggingOut ? 'Logging out...' : 'Log out'}
+            {isLoggingOut ? (
+              <>
+                <span aria-hidden="true" className="mr-2 h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
+                Logging out...
+              </>
+            ) : 'Log out'}
           </button>
         </div>
       </header>

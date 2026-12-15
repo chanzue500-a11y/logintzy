@@ -4,9 +4,11 @@ import { useBearImages } from '../hooks/useBearImages';
 import { useBearAnimation } from '../hooks/useBearAnimation';
 import BearAvatar from './BearAvatar';
 import Input from './Input';
+import { waitForMinimumAuthTransition } from '../lib/authTiming';
 import { getSupabaseClient, setRememberMePreference } from '../lib/supabase';
 import EyeIconSrc from '/src/assets/icons/eye_on.svg';
 import EyeOffIconSrc from '/src/assets/icons/eye_off.svg';
+import GoogleIconSrc from '/src/assets/icons/google.svg';
 
 const MAX_GMAIL_LENGTH = 40;
 const MIN_PASSWORD_LENGTH = 8;
@@ -148,14 +150,14 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
 
   const { watchBearImages, hideBearImages, peakBearImages } =
     useBearImages();
-  const {
-    currentBearImage,
-    setCurrentFocus,
-  } = useBearAnimation({
-    watchBearImages,
-    hideBearImages,
-    peakBearImages,
-    textLength: forgotStep !== null
+  const isOtpStep = forgotStep === 'otp'
+    || (activeTab === 'register' && registerStep === 'otp');
+  const isRegisterNameField = activeTab === 'register'
+    && registerStep === 'details'
+    && activeRegisterField !== 'email';
+  const watchTextLength = isOtpStep
+    ? otp.length
+    : forgotStep === 'email'
       ? resetEmail.length
       : activeTab === 'register'
         ? activeRegisterField === 'firstName'
@@ -163,7 +165,21 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           : activeRegisterField === 'lastName'
             ? profileValues.lastName.length
             : registrationEmail.length
-      : values.email.length,
+        : values.email.length;
+  const {
+    currentBearImage,
+    setCurrentFocus,
+  } = useBearAnimation({
+    watchBearImages,
+    hideBearImages,
+    peakBearImages,
+    textLength: watchTextLength,
+    watchImageOffset: isOtpStep
+      ? 10
+      : activeTab === 'register' && activeRegisterField === 'lastName' ? 12 : 0,
+    watchProgressLength: isOtpStep
+      ? 6
+      : isRegisterNameField ? 25 : MAX_GMAIL_LENGTH,
     showPassword: confirmPasswordFocused ? showConfirmPassword : showPassword,
   });
   const showSuccessMessage = (text: string) => {
@@ -235,6 +251,28 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
     setConfirmPasswordFocused(false);
     setCurrentFocus('EMAIL');
     setAuthMessage(null);
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (isLoading) return;
+
+    const startedAt = Date.now();
+    setIsLoading(true);
+    setAuthMessage(null);
+    try {
+      await waitForMinimumAuthTransition(startedAt);
+      const { error } = await getSupabaseClient().auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setAuthMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Could not sign in with Google.',
+      });
+      setIsLoading(false);
+    }
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -417,6 +455,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         return;
       }
       setIsLoading(true);
+      const startedAt = Date.now();
       setRememberMePreference(rememberMe);
       const { data, error } = await supabase.auth.signInWithPassword({
         email: values.email.trim(),
@@ -424,6 +463,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       });
       if (error) throw error;
 
+      await waitForMinimumAuthTransition(startedAt);
       showSuccessMessage('Logged in successfully.');
       onAuthenticated(data.user);
     } catch (error) {
@@ -476,28 +516,35 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
       onSubmit={handleSubmit}
     >
       <div className="flex shrink-0 flex-col items-center">
-        <div className="auth-bear mb-2 flex h-[104px] w-[104px] items-center justify-center overflow-hidden rounded-full bg-[#cce08b]">
+        <div className="auth-bear mb-2 flex h-[88px] w-[88px] items-center justify-center overflow-hidden rounded-full">
           {currentBearImage && (
             <BearAvatar
               currentImage={currentBearImage}
-              size={104}
+              size={88}
             />
           )}
         </div>
-        <h1 className="text-xl font-bold tracking-[-0.03em] text-[#292831]">
+        <h1 className="text-lg font-bold tracking-[-0.03em] text-[#292831]">
           {forgotStep !== null
             ? 'Reset Password'
             : activeTab === 'login'
               ? 'Welcome Back'
               : 'Create Account'}
         </h1>
+        <p className="mt-0.5 text-xs text-[#73736f]">
+          {forgotStep !== null
+            ? 'Follow the steps to reset your password'
+            : activeTab === 'login'
+              ? 'Please enter your details to sign in'
+              : 'Join us and get started today'}
+        </p>
       </div>
 
       {forgotStep === null ? (
       <div className="auth-tabs relative mt-3 grid h-9 shrink-0 grid-cols-2 rounded-full bg-[#f1f2f4] p-[3px]" role="tablist" aria-label="Account options">
         <span
           aria-hidden="true"
-          className={`absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-full bg-[#cce08b] shadow-[0_1px_3px_rgba(65,75,45,0.12)] transition-transform duration-300 ease-in-out motion-reduce:transition-none ${
+          className={`absolute inset-y-[3px] left-[3px] w-[calc(50%-3px)] rounded-full bg-[#779b28] shadow-[0_1px_3px_rgba(65,75,45,0.2)] transition-transform duration-300 ease-in-out motion-reduce:transition-none ${
             activeTab === 'register' ? 'translate-x-full' : 'translate-x-0'
           }`}
         />
@@ -509,7 +556,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           disabled={isLoading}
           className={`relative z-10 rounded-full text-sm font-semibold transition-colors duration-300 ${
             activeTab === 'login'
-              ? 'text-[#29351a]'
+              ? 'text-white'
               : 'text-[#8d9098]'
           }`}
         >
@@ -523,7 +570,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           disabled={isLoading}
           className={`relative z-10 rounded-full text-sm font-semibold transition-colors duration-300 ${
             activeTab === 'register'
-              ? 'text-[#29351a]'
+              ? 'text-white'
               : 'text-[#8d9098]'
           }`}
         >
@@ -574,7 +621,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             autoComplete="email"
             value={resetEmail}
             onChange={(e) => setResetEmail(e.target.value)}
-            className="auth-field"
+            className="auth-field auth-field-email"
           />
           <p className="mt-3 text-xs leading-5 text-[#85838e]">
             We&apos;ll verify your email before you choose a new password.
@@ -603,6 +650,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             inputMode="numeric"
             maxLength={6}
             autoFocus
+            onFocus={() => setCurrentFocus('EMAIL')}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
             className="auth-field text-center tracking-[0.35em]"
@@ -636,7 +684,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 value={values.password}
                 onChange={handleInputChange}
-                className="auth-field pr-10"
+                className="auth-field auth-field-password pr-10"
               />
               <button
                 type="button"
@@ -665,7 +713,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="auth-field pr-10"
+                className="auth-field auth-field-password pr-10"
               />
               <button
                 type="button"
@@ -686,6 +734,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
         </div>
       ) : activeTab === 'register' && registerStep === 'details' ? (
         <div className="mt-2 space-y-2">
+          <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2 min-[360px]:gap-3">
           <div>
             <label htmlFor="register-first-name" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
               First name
@@ -705,7 +754,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 ...prev,
                 firstName: e.target.value.replace(/\p{N}/gu, ''),
               }))}
-              className="auth-field"
+              className="auth-field auth-field-name"
             />
           </div>
           <div>
@@ -727,8 +776,9 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 ...prev,
                 lastName: e.target.value.replace(/\p{N}/gu, ''),
               }))}
-              className="auth-field"
+              className="auth-field auth-field-name"
             />
+          </div>
           </div>
           <div>
             <label htmlFor="register-email" className="mb-1.5 block text-xs font-semibold text-[#34343b]">
@@ -748,7 +798,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               autoComplete="email"
               value={registrationEmail}
               onChange={(e) => setRegistrationEmail(e.target.value)}
-              className="auth-field"
+              className="auth-field auth-field-email"
             />
           </div>
           <div>
@@ -770,7 +820,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 value={values.password}
                 onChange={handleInputChange}
-                className="auth-field pr-10"
+                className="auth-field auth-field-password pr-10"
               />
               <button
                 type="button"
@@ -799,7 +849,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className="auth-field pr-10"
+                className="auth-field auth-field-password pr-10"
               />
               <button
                 type="button"
@@ -811,8 +861,8 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               </button>
             </div>
           </div>
-          <button type="submit" disabled={isLoading} className="auth-primary w-full disabled:cursor-wait disabled:opacity-60">
-            {isLoading ? 'Creating account...' : 'Create Account'}
+          <button type="submit" disabled={isLoading} className="auth-primary flex w-full items-center justify-center gap-2 disabled:cursor-wait disabled:opacity-60">
+            {isLoading ? 'Creating account...' : <>Create Account <span aria-hidden="true">→</span></>}
           </button>
           <p className="mt-2 text-center text-[11px] leading-4 text-[#666a62]">
             By creating an account, you agree to our{' '}
@@ -850,6 +900,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             inputMode="numeric"
             maxLength={6}
             autoFocus
+            onFocus={() => setCurrentFocus('EMAIL')}
             value={otp}
             onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
             className="auth-field text-center tracking-[0.35em]"
@@ -884,7 +935,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
               autoComplete="email"
               value={values.email}
               onChange={handleInputChange}
-              className="auth-field"
+              className="auth-field auth-field-email"
             />
           </div>
           <div>
@@ -906,7 +957,7 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
                 maxLength={MAX_PASSWORD_LENGTH}
                 value={values.password}
                 onChange={handleInputChange}
-                className="auth-field pr-10"
+                className="auth-field auth-field-password pr-10"
               />
               <button
                 type="button"
@@ -946,18 +997,62 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
           <button
             type="submit"
             disabled={isLoading}
-            className="auth-primary w-full disabled:cursor-wait disabled:opacity-60"
+            className="auth-primary flex w-full items-center justify-center gap-2 disabled:cursor-wait disabled:opacity-60"
           >
-            {isLoading ? 'Logging in...' : 'Log In'}
+            {isLoading ? (
+              <>
+                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
+                Logging in...
+              </>
+            ) : <>Log In <span aria-hidden="true">→</span></>}
           </button>
         </div>
       )}
 
       </div>
 
+      {forgotStep === null && activeTab === 'login' && (
+        <div className="mt-4 shrink-0">
+          <div className="mb-3 flex items-center gap-2 text-xs text-[#85847c]">
+            <span className="h-px flex-1 bg-[#e6e3d9]" />
+            <span>Or continue with</span>
+            <span className="h-px flex-1 bg-[#e6e3d9]" />
+          </div>
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={isLoading}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-full border border-[#deddd3] bg-white text-sm font-medium text-[#383936] shadow-sm transition hover:bg-[#fcfcfa] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#829d43] disabled:cursor-wait disabled:opacity-60"
+          >
+            {isLoading ? (
+              <>
+                <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />
+                Connecting...
+              </>
+            ) : (
+              <>
+                <img src={GoogleIconSrc} alt="" aria-hidden="true" className="h-[18px] w-[18px]" />
+                Google
+              </>
+            )}
+          </button>
+          <p className="mt-3 text-center text-xs text-[#74756e]">
+            Don&apos;t have an account?{' '}
+            <button
+              type="button"
+              onClick={() => switchTab('register')}
+              disabled={isLoading}
+              className="font-semibold text-[#526b2d] hover:underline"
+            >
+              Sign up for free
+            </button>
+          </p>
+        </div>
+      )}
+
       {legalDocument && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#20221c]/45 p-4"
+          className="legal-overlay-enter fixed inset-0 z-50 flex items-center justify-center bg-[#20221c]/45 p-4"
           onClick={(event) => {
             if (event.target === event.currentTarget) {
               setLegalDocument(null);
@@ -968,13 +1063,19 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="legal-dialog-title"
-            className="max-h-[85dvh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-[#e8e9e2] bg-white p-6 shadow-2xl sm:p-8"
+            className="legal-dialog-enter max-h-[calc(100dvh-2rem)] w-full max-w-[540px] overflow-hidden rounded-[24px] border border-[#e8e9e2] bg-white p-5 shadow-[0_24px_70px_rgba(34,38,28,0.18)] sm:p-7"
           >
             <header className="mb-5 flex items-start justify-between gap-4">
               <div>
-                <h2 id="legal-dialog-title" className="mt-1 text-xl font-bold text-[#292831]">
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#829d43]">
+                  Account & security
+                </p>
+                <h2 id="legal-dialog-title" className="mt-1 text-xl font-bold tracking-tight text-[#292831] sm:text-2xl">
                   {legalDocument === 'terms' ? 'Terms of Service' : 'Privacy Policy'}
                 </h2>
+                <p className="mt-1 text-sm text-[#777a72]">
+                  The essentials about your account.
+                </p>
               </div>
               <button
                 ref={legalCloseButtonRef}
@@ -988,50 +1089,32 @@ export default function LoginForm({ onAuthenticated }: LoginFormProps) {
             </header>
 
             {legalDocument === 'terms' ? (
-              <div className="space-y-5 text-sm leading-6 text-[#55565c]">
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">About this page</h3>
-                  <p>
-                    This login page was created by Christian Achera and Team.
+              <div className="divide-y divide-[#eceee6]">
+                <section className="border-l-2 border-[#c2d398] py-3 pl-4 first:pt-0">
+                  <h3 className="text-sm font-semibold text-[#303139]">Your account</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#62655f]">
+                    Keep your sign-in details private. Supabase Auth handles email sign-up, verification, and recovery. Google sign-in is available when configured.
                   </p>
                 </section>
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">Design principles</h3>
-                  <ul className="list-disc space-y-1 pl-5">
-                    <li>Consistent labels, input styles, and button behavior make the interface easier to learn.</li>
-                    <li>Whitespace and grouping separate related steps without adding visual clutter.</li>
-                    <li>Clear visual hierarchy helps users find the primary action and understand each step.</li>
-                    <li>Visible focus states and feedback support clarity and accessibility.</li>
-                  </ul>
-                </section>
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">Account verification</h3>
-                  <p>
-                    Registration and password reset use Supabase Auth. Verification codes are sent to the email address provided.
+                <section className="border-l-2 border-[#d9c39d] py-3 pl-4 last:pb-0">
+                  <h3 className="text-sm font-semibold text-[#303139]">Profiles & services</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#62655f]">
+                    Your name is stored in Supabase Auth and profiles. Database policies limit profile access to you. Signing out ends your session, not your account; deletion is not available in-app. Google participates if selected.
                   </p>
                 </section>
               </div>
             ) : (
-              <div className="space-y-5 text-sm leading-6 text-[#55565c]">
-                <p className="rounded-lg bg-[#f7faef] p-3 text-xs leading-5 text-[#586149]">
-                  Login, registration, and password reset send authentication requests to the configured Supabase project.
-                </p>
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">Account information</h3>
-                  <p>
-                    Email and password are handled by Supabase Auth. Your first and last names are saved to your profile.
+              <div className="divide-y divide-[#eceee6]">
+                <section className="border-l-2 border-[#c2d398] py-3 pl-4 first:pt-0">
+                  <h3 className="text-sm font-semibold text-[#303139]">Information we use</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#62655f]">
+                    Supabase Auth processes your email, password, and verification or recovery requests. Your name and user ID are stored in Auth metadata and profiles to support account access and profile display.
                   </p>
                 </section>
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">Email verification</h3>
-                  <p>
-                    Supabase sends email verification and password recovery codes. Email delivery depends on the project&apos;s configured email settings.
-                  </p>
-                </section>
-                <section>
-                  <h3 className="mb-1 font-semibold text-[#303139]">Password safety</h3>
-                  <p>
-                    Use a trusted password and review your Supabase project&apos;s privacy and email-delivery settings.
+                <section className="border-l-2 border-[#d9c39d] py-3 pl-4 last:pb-0">
+                  <h3 className="text-sm font-semibold text-[#303139]">Sessions & storage</h3>
+                  <p className="mt-1 text-[13px] leading-5 text-[#62655f]">
+                    Sessions use local storage when “Remember me” is selected, otherwise session storage. Signing out clears the session, not backend data. Supabase and Google (if selected) process data; the project administrator manages retention.
                   </p>
                 </section>
               </div>

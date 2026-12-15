@@ -7,6 +7,8 @@ interface UseBearAnimationProps {
   hideBearImages: string[];
   peakBearImages: string[];
   textLength: number;
+  watchImageOffset?: number;
+  watchProgressLength?: number;
   showPassword: boolean;
 }
 
@@ -15,6 +17,8 @@ export function useBearAnimation({
   hideBearImages,
   peakBearImages,
   textLength,
+  watchImageOffset = 0,
+  watchProgressLength = 30,
   showPassword,
 }: UseBearAnimationProps) {
   const [currentFocus, setCurrentFocus] = useState<InputFocus>('EMAIL');
@@ -63,9 +67,10 @@ export function useBearAnimation({
 
     // For password input, animate through hide bear images
     const animateWatchingBearImages = () => {
-      const progress = Math.min(textLength / 30, 1);
+      const progress = Math.min(textLength / watchProgressLength, 1);
       const index = Math.min(
-        Math.ceil(progress * (watchBearImages.length - 1)),
+        Math.ceil(progress * (watchBearImages.length - 1))
+          + (textLength > 0 ? watchImageOffset : 0),
         watchBearImages.length - 1,
       );
       setCurrentBearImage(watchBearImages[Math.max(0, index)]);
@@ -103,6 +108,8 @@ export function useBearAnimation({
     currentFocus,
     showPassword,
     textLength,
+    watchImageOffset,
+    watchProgressLength,
     watchBearImages,
     hideBearImages,
     peakBearImages,
