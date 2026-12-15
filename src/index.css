@@ -113,10 +113,10 @@ body {
 
 @media (max-width: 640px) {
   .auth-decoration {
-    top: -12px;
-    left: -24px;
-    width: 190px;
-    height: 160px;
+    top: 0;
+    left: 0;
+    width: min(240px, 68vw);
+    height: min(205px, 58vw);
     transform-origin: 12% 12%;
   }
 }
