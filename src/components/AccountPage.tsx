@@ -47,7 +47,7 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
 
     const loadProfile = async () => {
       try {
-        const loadedProfile = await getProfile(user.id);
+        const loadedProfile = await getProfile();
         if (isActive) {
           if (loadedProfile) {
             setProfile(loadedProfile);
@@ -83,7 +83,8 @@ export default function AccountPage({ user, onLogout }: AccountPageProps) {
 
     try {
       const saveProfile = isCreatingProfile ? createProfile : updateProfile;
-      const savedProfile = await saveProfile(user.id, { firstName, lastName });
+      const savedProfile = await saveProfile({ firstName, lastName });
+      if (!savedProfile) throw new Error('Profile API did not return the saved profile.');
       setProfile(savedProfile);
       setFirstName(savedProfile.first_name);
       setLastName(savedProfile.last_name);

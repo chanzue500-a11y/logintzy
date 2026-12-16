@@ -48,10 +48,18 @@ create policy "Users can update their own profile"
   using ((select auth.uid()) = id)
   with check ((select auth.uid()) = id);
 
+drop policy if exists "Users can delete their own profile" on public.profiles;
+create policy "Users can delete their own profile"
+  on public.profiles
+  for delete
+  to authenticated
+  using ((select auth.uid()) = id);
+
 revoke all on public.profiles from public, anon, authenticated;
 grant select on public.profiles to authenticated;
 grant insert (id, first_name, last_name) on public.profiles to authenticated;
 grant update (first_name, last_name) on public.profiles to authenticated;
+grant delete on public.profiles to authenticated;
 
 -- Create profiles at signup and maintain update timestamps
 create or replace function public.handle_new_user()
